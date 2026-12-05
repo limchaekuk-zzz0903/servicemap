@@ -35,6 +35,12 @@ Google Nest Hub(1세대 포함) 화면에 사는 가족 AI 비서.
 
 AI 키가 없으면 **기본 모드**로 동작한다: 날씨, 뉴스, 일정, 시간, 기본 상식 퀴즈 20문제.
 
+## 현재 배포
+
+- Railway `jarvis` 프로젝트의 `jubis` 서비스 (Root Directory `jubis`, 이 저장소의 브랜치에서 자동 배포)
+- 주소: `https://jubis-production.up.railway.app` (`/hub`, `/remote`에 `?key=<JUBIS_ACCESS_TOKEN>` 필요)
+- Claude 키는 같은 프로젝트 `api` 서비스의 `ANTHROPIC_API_KEY`·`ANTHROPIC_WORKSPACE_ID`를 참조 변수로 공유한다.
+
 ## 1. 실행하기 (내 PC에서 먼저 테스트)
 
 ```bash
