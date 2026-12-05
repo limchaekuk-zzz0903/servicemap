@@ -130,7 +130,10 @@ class Jubis:
     def __init__(self) -> None:
         self.client: Optional[anthropic.AsyncAnthropic] = None
         try:
-            self.client = anthropic.AsyncAnthropic()
+            # 신원 연결형(identity-linked) 키는 워크스페이스 지정이 필요하다 (없으면 400)
+            ws = os.getenv("ANTHROPIC_WORKSPACE_ID")
+            headers = {"anthropic-workspace-id": ws} if ws else None
+            self.client = anthropic.AsyncAnthropic(default_headers=headers)
             if not (os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")):
                 # `ant auth login` 프로필이 있으면 그걸로 동작한다. 없으면 첫 호출 때 오프라인 모드로 떨어진다.
                 log.info("ANTHROPIC_API_KEY 없음: ant 로그인 프로필을 시도합니다")

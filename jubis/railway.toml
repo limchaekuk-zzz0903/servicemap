@@ -1,7 +1,11 @@
+# 쥬비스: Railway 서비스 설정 (서비스의 Root Directory = jubis)
 [build]
-builder = "NIXPACKS"
+builder = "RAILPACK"
+buildCommand = "pip install -r requirements.txt"
 
 [deploy]
 startCommand = "uvicorn app:app --host 0.0.0.0 --port $PORT"
+healthcheckPath = "/api/ping"
+healthcheckTimeout = 60
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 3
