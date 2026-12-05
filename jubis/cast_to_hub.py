@@ -5,6 +5,7 @@
   python cast_to_hub.py "거실 디스플레이" https://내-쥬비스-주소/hub
   python cast_to_hub.py "거실 디스플레이" https://.../hub --keep   # 꺼지면 다시 띄우기(계속 실행)
   python cast_to_hub.py --ip 192.168.0.23 https://.../hub          # 검색이 안 될 때 IP로 직접 연결
+  python cast_to_hub.py --find                                     # 공유기가 두 대일 때 IP 범위를 훑어 Hub 찾기
 
 --scan 에 Hub가 안 보이면(PC와 Hub의 와이파이가 다를 때 흔함) Google Home 앱 → Hub → 설정 →
 기기 정보에서 IP 주소를 확인해 --ip 로 넘긴다. 두 네트워크 사이가 막혀 있으면 이 방법도 안 된다.
@@ -15,8 +16,12 @@ DashCast는 https 페이지 안에서 열리므로, 쥬비스 주소도 https �
 from __future__ import annotations
 
 import argparse
+import json
+import socket
 import sys
 import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pychromecast
 from pychromecast.controllers.dashcast import DashCastController
@@ -35,6 +40,44 @@ def scan(ip: str | None = None) -> None:
             print(f"- {info.friendly_name}  ({info.model_name}, {info.host})")
     finally:
         browser.stop_discovery()
+
+
+# 국내 공유기·통신사 기본 주소 범위 (ipTIME 등, KT, SK브로드밴드, LG U+)
+COMMON_PREFIXES = ["192.168.0", "192.168.1", "192.168.2", "172.30.1", "192.168.25", "192.168.219", "10.0.0", "10.0.1"]
+
+
+def _cast_port_open(ip: str) -> bool:
+    try:
+        with socket.create_connection((ip, 8009), timeout=0.6):
+            return True
+    except OSError:
+        return False
+
+
+def _device_name(ip: str) -> str:
+    """Cast 기기는 8008 포트에서 자기 이름을 알려준다."""
+    try:
+        with urllib.request.urlopen(f"http://{ip}:8008/setup/eureka_info?params=name,device_info", timeout=2) as r:
+            info = json.loads(r.read().decode("utf-8"))
+            model = (info.get("device_info") or {}).get("model_name", "")
+            return f"{info.get('name', '?')}" + (f" ({model})" if model else "")
+    except Exception:  # noqa: BLE001
+        return "이름 확인 불가 (Cast 기기일 가능성)"
+
+
+def sweep(prefixes: list[str]) -> None:
+    """mDNS 검색이 다른 공유기를 넘지 못할 때, 주소 범위를 직접 훑어 Cast 기기(8009 포트)를 찾는다."""
+    targets = [f"{p}.{i}" for p in prefixes for i in range(1, 255)]
+    print(f"{', '.join(p + '.x' for p in prefixes)} 범위를 찾는 중… (최대 30초)")
+    with ThreadPoolExecutor(max_workers=128) as ex:
+        found = [ip for ip, ok in zip(targets, ex.map(_cast_port_open, targets)) if ok]
+    if not found:
+        print("찾지 못했어요. 두 공유기 사이가 막혀 있거나 다른 주소 범위를 쓰는 것 같아요.")
+        print("맥의 와이파이를 Hub와 같은 공유기로 잠깐 바꾼 뒤 --scan 을 실행해 보세요.")
+        return
+    for ip in found:
+        print(f"- {ip}  {_device_name(ip)}")
+    print("\n위 IP로 화면 띄우기:  python cast_to_hub.py --ip <IP> \"<쥬비스 주소>\"")
 
 
 def find(name: str | None, ip: str | None):
@@ -66,7 +109,13 @@ def main() -> None:
     ap.add_argument("--scan", action="store_true", help="집 안 Cast 기기 목록 보기")
     ap.add_argument("--keep", action="store_true", help="다른 앱으로 바뀌거나 꺼지면 다시 띄우기")
     ap.add_argument("--ip", help="Hub의 IP 주소 (검색이 안 될 때 직접 연결)")
+    ap.add_argument("--find", nargs="*", metavar="PREFIX",
+                    help="IP 범위를 훑어 Cast 기기 찾기 (예: --find 192.168.0). 비우면 흔한 범위를 모두 찾는다")
     args = ap.parse_args()
+
+    if args.find is not None:
+        sweep(args.find or COMMON_PREFIXES)
+        return
 
     # --ip 를 쓰면 기기 이름은 생략할 수 있다: cast_to_hub.py --ip 192.168.0.23 https://...
     if args.ip and args.device and not args.url and args.device.startswith("http"):
