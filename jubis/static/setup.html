@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쥬비스 설정</title>
+<style>
+  :root { --bg:#03080f; --panel:#0a1c2b; --line:rgba(80,200,255,.25); --cyan:#4fd8ff; --text:#e6f6ff; --muted:#8fb4c8; --ok:#5cf2a6; --bad:#ff6b6b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:"Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif; max-width:480px; margin:0 auto; padding:24px 18px; line-height:1.6; word-break:keep-all; }
+  h1 { color:var(--cyan); letter-spacing:.2em; font-size:20px; margin-bottom:18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px; }
+  h2 { font-size:16px; margin-bottom:8px; }
+  ol { padding-left:20px; color:var(--muted); font-size:14px; margin-bottom:12px; }
+  input { width:100%; font:inherit; font-size:28px; letter-spacing:.4em; text-align:center; padding:12px; border-radius:12px; border:1px solid var(--line); background:#06131e; color:var(--text); }
+  button { width:100%; margin-top:12px; font:inherit; font-size:17px; font-weight:700; padding:14px; border-radius:12px; border:0; background:var(--cyan); color:#03263a; }
+  button:disabled { opacity:.5; }
+  #status { font-size:15px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); font-size:13px; }
+  a { color:var(--cyan); }
+</style>
+</head>
+<body>
+<h1>JUBIS 설정</h1>
+<div class="card">
+  <h2>오늘우리집 연동 상태</h2>
+  <div id="status" class="muted">확인 중…</div>
+</div>
+<div class="card" id="joinCard">
+  <h2>가족 일정 연결하기</h2>
+  <ol>
+    <li>오늘우리집 앱에서 가족 초대 코드(숫자 6자리)를 만드세요.</li>
+    <li>아래에 입력하면 쥬비스가 <b>"거실 쥬비스"</b>라는 이름으로 가족에 합류해요.</li>
+    <li>합류 후 쥬비스는 승인된 가족 일정과 식단을 <b>읽기만</b> 해요.</li>
+  </ol>
+  <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+  <button id="join">가족에 합류하기</button>
+  <p id="msg" style="margin-top:10px"></p>
+</div>
+<p class="muted">연결을 끊으려면 오늘우리집 앱의 가족 구성원에서 "거실 쥬비스"를 내보내세요.</p>
+<p class="muted" style="margin-top:8px"><a id="back" href="/remote">← 리모컨으로</a></p>
+<script>
+  const KEY = new URLSearchParams(location.search).get("key") || "";
+  const q = (p) => p + (KEY ? (p.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(KEY) : "");
+  document.getElementById("back").href = q("/remote");
+  const $ = (id) => document.getElementById(id);
+  function show(s) {
+    if (!s.server) { $("status").innerHTML = '<span class="bad">오늘우리집 서버 주소(TOH_BASE_URL)가 설정되지 않았어요.</span>'; return; }
+    if (s.linked) {
+      $("status").innerHTML = `<span class="ok">● 연결됨</span> ${s.family_name ? "· " + s.family_name : ""}` +
+        (s.source === "file" && !s.storage_persistent ? '<br><span class="bad">저장 공간이 영구적이지 않아 서버를 다시 배포하면 다시 연결해야 해요.</span>' : "");
+    } else {
+      $("status").innerHTML = '<span class="muted">아직 연결되지 않았어요. 지금은 예시 일정이 보여요.</span>';
+    }
+  }
+  fetch(q("/api/setup/toh")).then(r => r.json()).then(show).catch(() => $("status").textContent = "상태를 불러오지 못했어요");
+  $("join").addEventListener("click", async () => {
+    const code = $("code").value.replace(/\D/g, "");
+    if (code.length !== 6) { $("msg").innerHTML = '<span class="bad">숫자 6자리를 입력하세요.</span>'; return; }
+    $("join").disabled = true; $("msg").textContent = "합류하는 중…";
+    try {
+      const r = await fetch(q("/api/setup/toh"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || "실패했어요");
+      $("msg").innerHTML = `<span class="ok">${d.family_name || "가족"}에 합류했어요! 이제 거실 화면에 실제 일정이 보여요.</span>`;
+      show(d);
+    } catch (e) {
+      $("msg").innerHTML = `<span class="bad">${String(e.message).replace(/[<>&]/g, "")}</span>`;
+    } finally { $("join").disabled = false; }
+  });
+</script>
+</body>
+</html>

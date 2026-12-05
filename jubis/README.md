@@ -90,13 +90,17 @@ python cast_to_hub.py "거실 디스플레이" "https://xxx.up.railway.app/hub?k
 - 처음 한 번은 Hub 화면을 터치해야 소리가 날 수 있다. ("화면을 한 번 터치하면…" 안내가 뜬다)
 - DashCast는 구글 공식 앱이 아니라서 펌웨어 업데이트로 동작이 바뀔 수 있다. 그때는 Google Cast 개발자 등록(1회 5달러) 후 전용 수신 앱으로 바꾸면 된다.
 
-## 4. 가족 일정 연결
+## 4. 가족 일정 연결 (오늘우리집)
 
-**오늘우리집 앱과 연동** (추천): 쥬비스를 가족 그룹의 기기 하나("거실 쥬비스")로 등록하고
-그 기기의 `device_id`와 `device_secret`을 `.env`의 `TOH_*`에 넣는다. 승인된 일정과 식단을 읽기만 한다.
+1. 오늘우리집 앱에서 가족 초대 코드(숫자 6자리)를 만든다.
+2. 리모컨 오른쪽 위 **설정**(또는 `/setup?key=...`)에서 코드를 입력한다.
+3. 쥬비스가 자기 전용 계정을 만들고 **"거실 쥬비스"**라는 이름으로 가족에 합류한다.
+   가족 구성원의 비밀번호나 기기 정보는 쓰지 않고, 승인된 일정·식단을 읽기만 한다.
 
-**연동 전**: `family_events.sample.json`을 `family_events.json`으로 복사해서 고친다.
-날짜 대신 `"day_offset": 0`(오늘), `"time": "16:00"`처럼 쓸 수도 있다. 둘 다 없으면 예시 일정이 보인다.
+- 연결 정보는 `JUBIS_DATA_DIR`(Railway에서는 볼륨 `/data`)의 `toh.json`에 저장돼서, 다시 배포해도 유지된다.
+- 연결을 끊으려면 앱의 가족 구성원에서 "거실 쥬비스"를 내보낸다.
+- 환경변수 `TOH_DEVICE_ID`/`TOH_DEVICE_SECRET`을 직접 넣어도 된다(파일보다 우선).
+- 연결 전에는 `family_events.json`(없으면 예시 일정)을 보여준다. 날짜 대신 `"day_offset": 0`, `"time": "16:00"`처럼 쓸 수 있다.
 
 ## 파일
 
@@ -108,6 +112,7 @@ python cast_to_hub.py "거실 디스플레이" "https://xxx.up.railway.app/hub?k
 | `quiz_bank.py` | AI 없이도 되는 상식 퀴즈 20문제 |
 | `static/hub.html` | Nest Hub 화면 (1024×600 HUD, 터치 조작) |
 | `static/remote.html` | 휴대폰 리모컨 (음성 인식, 누가 말했는지, 대화 기록) |
+| `static/setup.html` | 오늘우리집 초대 코드로 가족 합류 |
 | `cast_to_hub.py` | Nest Hub에 화면 띄우기 (집 안에서 실행) |
 
 ## 다음에 해볼 것

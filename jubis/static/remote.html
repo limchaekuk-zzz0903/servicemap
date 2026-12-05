@@ -43,6 +43,7 @@
 <body>
 <header>
   <span class="dot" id="conn"></span><h1>JUBIS</h1><span class="sp"></span>
+  <button id="setup" title="설정">설정</button>
   <button id="reset" title="대화 새로 시작">새 대화</button>
 </header>
 <div class="who" id="who"></div>
@@ -139,6 +140,7 @@
   $("#send").addEventListener("click", () => send($("#text").value));
   $("#text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) send($("#text").value); });
   $("#quick").addEventListener("click", (e) => { const b = e.target.closest("button[data-q]"); if (b) send(b.dataset.q); });
+  $("#setup").addEventListener("click", () => { location.href = q("/setup"); });
   $("#reset").addEventListener("click", async () => { await fetch(q("/api/reset"), { method:"POST" }); log.innerHTML = ""; });
 
   // ── 음성 인식 ─────────────────────────

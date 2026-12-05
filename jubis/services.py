@@ -27,10 +27,12 @@ LAT = float(os.getenv("JUBIS_LAT", "37.5665"))
 LON = float(os.getenv("JUBIS_LON", "126.9780"))
 CITY = os.getenv("JUBIS_CITY", "서울")
 
-# 오늘우리집 서버 연동 (세 값이 모두 있어야 켜진다)
+# 오늘우리집 서버 연동
+# 기기 정보는 환경변수(TOH_DEVICE_ID/SECRET)나, /setup 페이지에서 초대 코드로 합류하면
+# 데이터 폴더의 toh.json 에 저장된다. 둘 다 없으면 로컬/예시 일정을 쓴다.
 TOH_BASE_URL = os.getenv("TOH_BASE_URL", "").rstrip("/")
-TOH_DEVICE_ID = os.getenv("TOH_DEVICE_ID", "")
-TOH_DEVICE_SECRET = os.getenv("TOH_DEVICE_SECRET", "")
+DATA_DIR = Path(os.getenv("JUBIS_DATA_DIR", BASE_DIR / "data"))
+TOH_CRED_FILE = DATA_DIR / "toh.json"
 LOCAL_EVENTS_FILE = Path(os.getenv("JUBIS_EVENTS_FILE", BASE_DIR / "family_events.json"))
 SAMPLE_EVENTS_FILE = BASE_DIR / "family_events.sample.json"  # 실제 파일이 없을 때 보여줄 예시
 
@@ -190,12 +192,102 @@ async def get_news(topic: str = "", count: int = 5) -> dict:
 CATEGORY_KO = {0: "일반", 1: "학교", 2: "학원", 3: "병원", 4: "가족행사", 5: "기념일"}
 
 
+def toh_creds() -> dict:
+    """{device_id, device_secret, family_name?} — 환경변수가 우선, 없으면 저장된 파일."""
+    if os.getenv("TOH_DEVICE_ID") and os.getenv("TOH_DEVICE_SECRET"):
+        return {"device_id": os.environ["TOH_DEVICE_ID"], "device_secret": os.environ["TOH_DEVICE_SECRET"], "source": "env"}
+    if TOH_CRED_FILE.exists():
+        try:
+            data = json.loads(TOH_CRED_FILE.read_text(encoding="utf-8"))
+            if data.get("device_id") and data.get("device_secret"):
+                return {**data, "source": "file"}
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
 def _toh_enabled() -> bool:
-    return bool(TOH_BASE_URL and TOH_DEVICE_ID and TOH_DEVICE_SECRET)
+    return bool(TOH_BASE_URL and toh_creds())
+
+
+def _toh_device_id() -> str:
+    return toh_creds().get("device_id", "")
 
 
 def _toh_headers() -> dict:
-    return {"X-Device-ID": TOH_DEVICE_ID, "X-Device-Secret": TOH_DEVICE_SECRET}
+    c = toh_creds()
+    return {"X-Device-ID": c.get("device_id", ""), "X-Device-Secret": c.get("device_secret", "")}
+
+
+def clear_cache() -> None:
+    _cache.clear()
+
+
+async def toh_join_family(invite_code: str, display_name: str = "거실 쥬비스") -> dict:
+    """오늘우리집에 쥬비스 전용 계정·기기를 만들고 초대 코드로 가족에 합류한 뒤 저장한다.
+
+    가족 구성원의 비밀번호나 기기 정보는 쓰지 않는다. 쥬비스만의 계정(무작위 이메일·비밀번호)을 만든다.
+    """
+    import secrets
+    import uuid
+
+    if not TOH_BASE_URL:
+        raise RuntimeError("TOH_BASE_URL 이 설정되지 않았어요")
+    code = "".join(ch for ch in invite_code if ch.isdigit())
+    if len(code) != 6:
+        raise ValueError("초대 코드는 숫자 6자리예요")
+
+    existing = toh_creds()
+    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as c:
+        if existing:
+            device_id, secret = existing["device_id"], existing["device_secret"]
+        else:
+            device_id = f"jubis-{uuid.uuid4()}"
+            r = await c.post(f"{TOH_BASE_URL}/api/auth/email/register", json={
+                "email": f"{device_id}@jubis.home",
+                "password": secrets.token_urlsafe(24),
+                "name": display_name,
+                "device_id": device_id,
+            })
+            r.raise_for_status()
+            secret = r.json()["token"]
+            # 합류 전에 먼저 저장: 합류가 실패해도 다음 시도에서 같은 계정을 다시 쓴다
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            TOH_CRED_FILE.write_text(json.dumps({"device_id": device_id, "device_secret": secret}), encoding="utf-8")
+
+        r = await c.post(f"{TOH_BASE_URL}/api/family/join",
+                         json={"code": code, "device_id": device_id, "device_name": display_name},
+                         headers={"X-Device-ID": device_id, "X-Device-Secret": secret})
+        if r.status_code >= 400:
+            try:
+                detail = str(r.json().get("detail", r.text))
+            except ValueError:
+                detail = r.text
+            if "이미 이 가족" not in detail:
+                raise ValueError(detail[:200])
+            joined = {"family_name": existing.get("family_name"), "family_id": existing.get("family_id")}
+        else:
+            joined = r.json()
+
+    if existing.get("source") != "env":
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        TOH_CRED_FILE.write_text(json.dumps({
+            "device_id": device_id, "device_secret": secret,
+            "family_id": joined.get("family_id"), "family_name": joined.get("family_name"),
+        }), encoding="utf-8")
+    clear_cache()
+    return {"family_name": joined.get("family_name"), "device_id": device_id}
+
+
+def toh_status() -> dict:
+    c = toh_creds()
+    return {
+        "server": bool(TOH_BASE_URL),
+        "linked": bool(TOH_BASE_URL and c),
+        "family_name": c.get("family_name"),
+        "source": c.get("source"),
+        "storage_persistent": DATA_DIR.is_dir() and os.path.ismount(str(DATA_DIR)),
+    }
 
 
 def _parse_dt(s: str) -> Optional[datetime]:
@@ -228,9 +320,22 @@ async def _load_raw_events() -> tuple[list[dict], str]:
         async def fetch():
             async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as c:
                 r = await c.get(f"{TOH_BASE_URL}/api/family/events",
-                                params={"device_id": TOH_DEVICE_ID}, headers=_toh_headers())
+                                params={"device_id": _toh_device_id()}, headers=_toh_headers())
                 r.raise_for_status()
-                return r.json().get("events", [])
+                events = r.json().get("events", [])
+                # 담당자(assignee_user_id)를 가족 이름으로 바꿔 "누구 일정"인지 보여준다
+                names = {}
+                try:
+                    m = await c.get(f"{TOH_BASE_URL}/api/family/members",
+                                    params={"device_id": _toh_device_id()}, headers=_toh_headers())
+                    m.raise_for_status()
+                    names = {x.get("user_id"): x.get("user_name") for x in m.json().get("members", []) if x.get("user_id")}
+                except Exception:  # noqa: BLE001 — 이름이 없어도 일정은 보여준다
+                    pass
+                for e in events:
+                    if e.get("assignee_user_id") in names:
+                        e["assignee_name"] = names[e["assignee_user_id"]]
+                return events
         return await _cached("toh_events", 60, fetch), "오늘우리집"
     for path, label in ((LOCAL_EVENTS_FILE, "로컬 파일"), (SAMPLE_EVENTS_FILE, "예시 일정")):
         if path.exists():
@@ -275,7 +380,7 @@ async def get_meals(day: str = "") -> dict:
     async def fetch():
         async with httpx.AsyncClient(timeout=HTTP_TIMEOUT) as c:
             r = await c.get(f"{TOH_BASE_URL}/api/family/meals",
-                            params={"device_id": TOH_DEVICE_ID, "start": d, "end": d},
+                            params={"device_id": _toh_device_id(), "start": d, "end": d},
                             headers=_toh_headers())
             r.raise_for_status()
             return r.json().get("meals", [])

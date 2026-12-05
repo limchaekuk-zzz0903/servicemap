@@ -142,6 +142,36 @@ async def dashboard(key: Optional[str] = None):
     return {"weather": weather, "events": events, "news": news, "ai": jubis.ai_enabled}
 
 
+# ── 오늘우리집 연동 설정 ───────────────────────────────────────────────────────
+@app.get("/setup", include_in_schema=False)
+async def setup_page(key: Optional[str] = None):
+    _check_key(key)
+    return FileResponse(STATIC / "setup.html", headers={"Cache-Control": "no-cache"})
+
+
+class TohJoinReq(BaseModel):
+    code: str = Field(..., max_length=20)
+
+
+@app.get("/api/setup/toh")
+async def toh_status(key: Optional[str] = None):
+    _check_key(key)
+    return services.toh_status()
+
+
+@app.post("/api/setup/toh")
+async def toh_join(req: TohJoinReq, key: Optional[str] = None):
+    _check_key(key)
+    try:
+        result = await services.toh_join_family(req.code)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        log.warning("오늘우리집 합류 실패: %s", e)
+        raise HTTPException(status_code=502, detail="오늘우리집 서버와 연결하지 못했어요") from e
+    return {"ok": True, **result, **services.toh_status()}
+
+
 # ── 음성 합성 ────────────────────────────────────────────────────────────────
 _tts_cache: "OrderedDict[str, bytes]" = OrderedDict()
 TTS_CACHE_MAX = 64
