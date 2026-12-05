@@ -1,2 +1,3 @@
-# Nest Hub에 화면을 띄우는 cast_to_hub.py 전용 (집 안 PC/라즈베리파이에서만 필요)
-pychromecast>=14,<15
+# Nest Hub에 화면을 띄우는 cast_to_hub.py 전용 (집 안 PC/맥에서만 필요)
+# 14.x는 Python 3.11 이상. macOS 기본 Python(3.9)이면 13.1을 설치한다: pip install "pychromecast<14"
+pychromecast>=13.1,<15
