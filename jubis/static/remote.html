@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03080f">
+<title>쥬비스 리모컨</title>
+<style>
+  :root { --bg:#03080f; --panel:#0a1c2b; --line:rgba(80,200,255,.25); --cyan:#4fd8ff; --text:#e6f6ff; --muted:#8fb4c8; --bad:#ff6b6b; --ok:#5cf2a6; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--bg); color:var(--text); font-family:"Noto Sans KR","Apple SD Gothic Neo",system-ui,sans-serif; }
+  body { display:flex; flex-direction:column; max-width:560px; margin:0 auto; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display:flex; align-items:center; gap:10px; padding:14px 16px 8px; }
+  header h1 { font-size:20px; letter-spacing:.25em; color:var(--cyan); font-weight:800; }
+  header .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); }
+  header .dot.on { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  header .sp { flex:1; }
+  header button { background:none; border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; }
+  .who { display:flex; gap:8px; padding:4px 16px 10px; overflow-x:auto; }
+  .who button { flex:none; font:inherit; font-size:15px; padding:8px 14px; border-radius:99px; border:1px solid var(--line); background:transparent; color:var(--text); }
+  .who button.on { background:var(--cyan); color:#03263a; font-weight:700; border-color:var(--cyan); }
+  #log { flex:1; overflow-y:auto; padding:8px 16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:86%; padding:10px 14px; border-radius:16px; line-height:1.5; font-size:16px; white-space:pre-wrap; word-break:keep-all; }
+  .msg small { display:block; font-size:12px; color:var(--muted); margin-bottom:2px; }
+  .me { align-self:flex-end; background:#12405a; border-bottom-right-radius:4px; }
+  .bot { align-self:flex-start; background:var(--panel); border:1px solid var(--line); border-bottom-left-radius:4px; }
+  .bot.wait { color:var(--muted); }
+  .choices { display:grid; gap:6px; margin-top:8px; }
+  .choices button { font:inherit; font-size:15px; text-align:left; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:rgba(79,216,255,.08); color:var(--text); }
+  .choices button b { color:var(--cyan); margin-right:6px; }
+  .quick { display:flex; gap:8px; padding:8px 16px; overflow-x:auto; }
+  .quick button { flex:none; font:inherit; font-size:14px; padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  .bar { display:flex; gap:10px; align-items:center; padding:10px 16px 16px; }
+  .bar input { flex:1; min-width:0; font:inherit; font-size:16px; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:var(--panel); color:var(--text); outline:none; }
+  .bar .send { font:inherit; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:var(--panel); color:var(--cyan); font-weight:700; }
+  #mic { width:64px; height:64px; flex:none; border-radius:50%; border:2px solid var(--cyan); background:radial-gradient(circle,#123a52,#06131e); color:var(--cyan); font-size:26px; }
+  #mic.rec { background:radial-gradient(circle,#ff8b8b,#8a1f1f); border-color:#ff8b8b; color:#fff; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 12px rgba(255,107,107,.15); } }
+  .opt { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); padding:0 16px; }
+  .hint { color:var(--muted); font-size:13px; text-align:center; padding:4px 16px 0; min-height:1.4em; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="conn"></span><h1>JUBIS</h1><span class="sp"></span>
+  <button id="reset" title="대화 새로 시작">새 대화</button>
+</header>
+<div class="who" id="who"></div>
+<div id="log"></div>
+<div class="quick" id="quick">
+  <button data-q="오늘 아침 브리핑 해줘">☀️ 브리핑</button>
+  <button data-q="오늘 날씨 어때?">🌤️ 날씨</button>
+  <button data-q="주요 뉴스 알려줘">📰 뉴스</button>
+  <button data-q="오늘 가족 일정 알려줘">📅 일정</button>
+  <button data-q="상식 퀴즈 내줘">❓ 퀴즈</button>
+  <button data-q="끝말잇기 하자! 네가 먼저 시작해">🔤 끝말잇기</button>
+  <button data-q="스무고개 하자. 내가 동물 하나를 생각했어">🐾 스무고개</button>
+  <button data-q="재밌는 수수께끼 하나 내줘">🧩 수수께끼</button>
+</div>
+<div class="hint" id="hint">마이크를 누르고 말하세요. 대답은 거실 Nest Hub에서 들려요.</div>
+<div class="bar">
+  <button id="mic" aria-label="말하기">🎙️</button>
+  <input id="text" placeholder="쥬비스에게 물어보기" enterkeyhint="send" autocomplete="off">
+  <button class="send" id="send">전송</button>
+</div>
+<label class="opt"><input type="checkbox" id="localVoice"> 이 휴대폰에서도 대답 듣기</label>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const KEY = params.get("key") || "";
+  const q = (p) => p + (KEY ? (p.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(KEY) : "");
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  // ── 누가 말하는지 ──────────────────────
+  const DEFAULT_NAMES = ["아빠", "엄마", "첫째", "둘째"];
+  let names = JSON.parse(localStorage.getItem("jubis.names") || "null") || DEFAULT_NAMES;
+  let me = localStorage.getItem("jubis.me") || names[0];
+  function renderWho() {
+    $("#who").innerHTML = names.map(n => `<button class="${n === me ? "on" : ""}" data-n="${esc(n)}">${esc(n)}</button>`).join("")
+      + `<button data-add="1">＋ 이름</button>`;
+  }
+  $("#who").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.add) {
+      const n = (prompt("가족 이름이나 호칭을 입력하세요 (예: 민준, 할머니)") || "").trim().slice(0, 10);
+      if (n && !names.includes(n)) { names.push(n); localStorage.setItem("jubis.names", JSON.stringify(names)); me = n; }
+    } else { me = b.dataset.n; }
+    localStorage.setItem("jubis.me", me); renderWho();
+  });
+  renderWho();
+
+  // ── 대화 기록 ─────────────────────────
+  const log = $("#log");
+  let waitEl = null;
+  function add(cls, html) {
+    const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  function cardHTML(cards) {
+    return (cards || []).map(c => {
+      if (c.type === "quiz") return `<div class="choices">` + c.data.choices.map((x, i) =>
+        `<button data-answer="${i + 1}"><b>${i + 1}</b>${esc(x)}</button>`).join("") + `</div>`;
+      if (c.type === "news") return `<div style="margin-top:6px;font-size:14px;color:var(--muted)">` +
+        c.data.headlines.slice(0, 5).map(h => "• " + esc(h.title)).join("<br>") + `</div>`;
+      return "";
+    }).join("");
+  }
+  log.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-answer]"); if (!b) return;
+    b.parentElement.querySelectorAll("button").forEach(x => x.disabled = true);
+    send(`${b.dataset.answer}번`);
+  });
+
+  // ── 휴대폰에서 듣기 ───────────────────
+  const localVoice = $("#localVoice");
+  localVoice.checked = localStorage.getItem("jubis.localVoice") === "1";
+  localVoice.addEventListener("change", () => localStorage.setItem("jubis.localVoice", localVoice.checked ? "1" : "0"));
+  const audio = new Audio();
+
+  // ── 보내기 ────────────────────────────
+  async function send(text) {
+    text = (text || "").trim(); if (!text) return;
+    $("#text").value = "";
+    try {
+      const r = await fetch(q("/api/ask"), { method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ text, speaker: me, source: "remote" }) });
+      if (!r.ok) throw new Error(r.status);
+      const turn = await r.json();
+      if (localVoice.checked && turn.reply) {
+        audio.src = q("/api/tts?text=" + encodeURIComponent(turn.reply.slice(0, 1500)));
+        audio.play().catch(() => {});
+      }
+    } catch (e) {
+      add("bot", "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+  }
+  $("#send").addEventListener("click", () => send($("#text").value));
+  $("#text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) send($("#text").value); });
+  $("#quick").addEventListener("click", (e) => { const b = e.target.closest("button[data-q]"); if (b) send(b.dataset.q); });
+  $("#reset").addEventListener("click", async () => { await fetch(q("/api/reset"), { method:"POST" }); log.innerHTML = ""; });
+
+  // ── 음성 인식 ─────────────────────────
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = $("#mic"), hint = $("#hint");
+  if (!SR) {
+    mic.disabled = true; mic.style.opacity = .35;
+    hint.textContent = "이 브라우저는 음성 인식을 지원하지 않아요. 글자로 입력하거나 키보드의 마이크를 쓰세요.";
+  } else {
+    let rec = null;
+    mic.addEventListener("click", () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = "ko-KR"; rec.interimResults = true; rec.maxAlternatives = 1;
+      let finalText = "";
+      rec.onstart = () => { mic.classList.add("rec"); hint.textContent = "듣고 있어요…"; };
+      rec.onresult = (e) => {
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
+        }
+        hint.textContent = finalText + interim || "듣고 있어요…";
+      };
+      rec.onerror = (e) => {
+        hint.textContent = e.error === "not-allowed" ? "마이크 권한을 허용해 주세요. (https 주소에서만 동작해요)" : "잘 못 들었어요. 다시 눌러 주세요.";
+      };
+      rec.onend = () => {
+        mic.classList.remove("rec"); rec = null;
+        if (finalText.trim()) { hint.textContent = "마이크를 누르고 말하세요."; send(finalText); }
+      };
+      rec.start();
+    });
+  }
+
+  // ── 실시간: 다른 가족·거실 화면의 대화도 함께 보기 ──
+  let ws, retry = 1000;
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(q(`${proto}://${location.host}/ws`));
+    ws.onopen = () => { $("#conn").classList.add("on"); retry = 1000; };
+    ws.onclose = () => { $("#conn").classList.remove("on"); setTimeout(connect, retry); retry = Math.min(retry * 2, 30000); };
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.type === "thinking") {
+        add("me", `<small>${esc(msg.speaker || "가족")}</small>${esc(msg.user)}`);
+        waitEl = add("bot wait", "생각 중…");
+      } else if (msg.type === "turn") {
+        if (waitEl) { waitEl.remove(); waitEl = null; }
+        add("bot", `<small>쥬비스</small>${esc(msg.reply)}${cardHTML(msg.cards)}`);
+      } else if (msg.type === "reset") {
+        log.innerHTML = "";
+      }
+    };
+  }
+  connect();
+  setInterval(() => { if (ws && ws.readyState === 1) ws.send("ping"); }, 25000);
+})();
+</script>
+</body>
+</html>

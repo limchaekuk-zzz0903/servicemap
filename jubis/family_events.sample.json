@@ -1,0 +1,40 @@
+{
+  "events": [
+    {
+      "title": "피아노 학원",
+      "day_offset": 0,
+      "time": "16:00",
+      "who": "첫째",
+      "location": "상가 2층",
+      "category": 2
+    },
+    {
+      "title": "가족 저녁 외식",
+      "day_offset": 0,
+      "time": "18:30",
+      "who": "온 가족",
+      "category": 4
+    },
+    {
+      "title": "치과 정기검진",
+      "day_offset": 1,
+      "time": "10:00",
+      "who": "엄마",
+      "location": "OO치과",
+      "category": 3
+    },
+    {
+      "title": "태권도 승급 심사",
+      "day_offset": 2,
+      "time": "15:00",
+      "who": "둘째",
+      "category": 2
+    },
+    {
+      "title": "할머니 생신",
+      "day_offset": 4,
+      "who": "온 가족",
+      "category": 5
+    }
+  ]
+}

@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>쥬비스 · 거실</title>
+<style>
+  :root {
+    --bg: #03080f;
+    --panel: rgba(8, 28, 44, 0.72);
+    --line: rgba(80, 200, 255, 0.28);
+    --cyan: #4fd8ff;
+    --cyan-dim: #2a8fb3;
+    --text: #e6f6ff;
+    --muted: #8fb4c8;
+    --warn: #ffb547;
+    --ok: #5cf2a6;
+    --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); word-break: keep-all;
+    font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  body {
+    background:
+      radial-gradient(ellipse at 22% 45%, rgba(40, 140, 200, 0.18), transparent 55%),
+      repeating-linear-gradient(0deg, rgba(79,216,255,0.035) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(90deg, rgba(79,216,255,0.035) 0 1px, transparent 1px 40px),
+      var(--bg);
+  }
+  #app { position: relative; width: 100vw; height: 100vh; display: grid;
+    grid-template-columns: 38% 62%; grid-template-rows: 1fr auto auto; gap: 1.6vh 1.6vw; padding: 2.4vh 2vw; }
+
+  /* ── 왼쪽: 코어 ─────────────────────────────── */
+  #core { grid-row: 1 / 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5vh; }
+  .reactor { position: relative; width: min(30vw, 46vh); aspect-ratio: 1; }
+  .reactor svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ring-slow { animation: spin 24s linear infinite; transform-origin: 50% 50%; }
+  .ring-fast { animation: spin 9s linear infinite reverse; transform-origin: 50% 50%; }
+  .core-glow { position: absolute; inset: 31%; border-radius: 50%;
+    background: radial-gradient(circle, #dff8ff 0%, #6fe0ff 35%, rgba(79,216,255,0.15) 70%, transparent 72%);
+    box-shadow: 0 0 40px rgba(79,216,255,0.55); animation: breathe 4s ease-in-out infinite; }
+  .core-label { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800;
+    letter-spacing: 0.35em; font-size: min(2.4vw, 3.4vh); color: #03263a; padding-left: 0.35em; }
+  body.thinking .ring-fast { animation-duration: 1.4s; }
+  body.thinking .core-glow { animation: breathe 0.9s ease-in-out infinite; }
+  body.speaking .core-glow { animation: talk 0.35s ease-in-out infinite alternate; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes breathe { 0%,100% { transform: scale(0.94); opacity: .85 } 50% { transform: scale(1.04); opacity: 1 } }
+  @keyframes talk { from { transform: scale(0.92) } to { transform: scale(1.1); box-shadow: 0 0 70px rgba(79,216,255,0.85) } }
+  #clock { font-size: min(6.4vw, 10vh); font-weight: 300; letter-spacing: 0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  #date { color: var(--muted); font-size: min(1.9vw, 3.1vh); }
+  #status { font-size: min(1.5vw, 2.4vh); color: var(--cyan); letter-spacing: 0.12em; min-height: 1.4em; text-align: center; }
+
+  /* ── 오른쪽: 패널 ────────────────────────────── */
+  #right { grid-row: 1 / 2; display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; }
+  .panel { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 1.8vh 1.6vw; backdrop-filter: blur(4px); }
+  .panel::before { content: ""; position: absolute; top: -1px; left: 18px; width: 64px; height: 3px; background: var(--cyan); border-radius: 2px; }
+  .panel h3 { font-size: min(1.35vw, 2.3vh); color: var(--cyan); letter-spacing: 0.18em; font-weight: 600; margin-bottom: 1vh; }
+
+  #dash { display: grid; grid-template-columns: 1fr 1.15fr; grid-template-rows: auto 1fr; gap: 1.6vh 1.2vw; flex: 1; min-height: 0; }
+  #dash #events { grid-row: 1 / 3; grid-column: 2; }
+  #dash #headlines { overflow: hidden; }
+  #dash #headlines .news-list li { font-size: min(1.4vw, 2.35vh); }
+  .weather .big { display: flex; align-items: center; gap: 1vw; }
+  .weather .icon { font-size: min(5vw, 8vh); line-height: 1; }
+  .weather .temp { font-size: min(5.2vw, 8.4vh); font-weight: 300; line-height: 1; }
+  .weather .meta { color: var(--muted); font-size: min(1.5vw, 2.5vh); margin-top: 1vh; line-height: 1.6; }
+  .pill { display: inline-block; padding: 0.2em 0.7em; border-radius: 99px; font-size: 0.92em; font-weight: 600; }
+  .g-좋음 { background: rgba(92,242,166,.16); color: var(--ok); }
+  .g-보통 { background: rgba(79,216,255,.16); color: var(--cyan); }
+  .g-나쁨 { background: rgba(255,181,71,.18); color: var(--warn); }
+  .g-매우 { background: rgba(255,107,107,.2); color: var(--bad); }
+  .events ul { list-style: none; display: flex; flex-direction: column; gap: 0.9vh; overflow: hidden; }
+  .events li { display: flex; gap: 0.9vw; align-items: baseline; font-size: min(1.65vw, 2.8vh); }
+  .events li .t { color: var(--cyan); font-variant-numeric: tabular-nums; min-width: 4.2em; font-weight: 600; }
+  .events li.done { opacity: .45; text-decoration: line-through; }
+  .empty { color: var(--muted); font-size: min(1.5vw, 2.5vh); }
+
+  /* ── 대화 오버레이 ─────────────────────────────── */
+  #talk { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 1.4vh; }
+  body.talking #dash { display: none; }
+  body.talking #talk { display: flex; }
+  #talk .you { color: var(--muted); font-size: min(1.6vw, 2.7vh); }
+  #talk .you b { color: var(--cyan); font-weight: 600; margin-right: .4em; }
+  #talk .reply { font-size: min(2.25vw, 3.7vh); line-height: 1.5; max-height: 28vh; overflow-y: auto; }
+  #card { flex: 1; min-height: 0; overflow-y: auto; }
+  .news-list { list-style: none; display: flex; flex-direction: column; gap: 1vh; }
+  .news-list li { font-size: min(1.6vw, 2.7vh); line-height: 1.35; padding-left: 1em; position: relative; }
+  .news-list li::before { content: "▸"; position: absolute; left: 0; color: var(--cyan); }
+  .news-list small { color: var(--muted); margin-left: .4em; }
+  .quiz-q { font-size: min(2.1vw, 3.5vh); margin-bottom: 1.6vh; line-height: 1.4; }
+  .quiz-c { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2vh 1vw; }
+  .quiz-c button { font: inherit; font-size: min(1.9vw, 3.1vh); color: var(--text); text-align: left;
+    background: rgba(79,216,255,.08); border: 1px solid var(--line); border-radius: 12px; padding: 1.8vh 1.2vw; cursor: pointer; }
+  .quiz-c button b { color: var(--cyan); margin-right: .5em; }
+  .quiz-c button:active, .quiz-c button.picked { background: rgba(79,216,255,.3); border-color: var(--cyan); }
+  .fc { display: flex; gap: 1.2vw; margin-top: 1.4vh; }
+  .fc div { flex: 1; text-align: center; background: rgba(79,216,255,.06); border-radius: 10px; padding: 1vh 0; font-size: min(1.4vw, 2.3vh); }
+  .fc div span { display: block; font-size: 1.8em; }
+
+  /* ── 하단: 빠른 실행, 뉴스 띠 ─────────────────── */
+  #actions { grid-column: 1 / 3; display: flex; gap: 1vw; }
+  #actions button { flex: 1; font: inherit; font-size: min(1.6vw, 2.7vh); font-weight: 600; color: var(--text); cursor: pointer;
+    padding: 1.9vh 0; border-radius: 12px; border: 1px solid var(--line); background: rgba(10, 40, 60, .75); letter-spacing: .04em; }
+  #actions button:active { background: rgba(79,216,255,.28); border-color: var(--cyan); }
+  #ticker { grid-column: 1 / 3; overflow: hidden; white-space: nowrap; border-top: 1px solid var(--line); padding-top: 1vh;
+    color: var(--muted); font-size: min(1.45vw, 2.4vh); }
+  #ticker span { display: inline-block; padding-left: 30%; animation: tick 90s linear infinite; }
+  #ticker b { color: var(--cyan); margin: 0 .6em 0 2.4em; font-weight: 600; }
+  @keyframes tick { to { transform: translateX(-100%); } }
+
+  #unlock { position: fixed; inset: 0; display: none; place-items: center; background: rgba(3,8,15,.82); z-index: 10;
+    font-size: min(2.4vw, 4vh); color: var(--cyan); letter-spacing: .1em; cursor: pointer; }
+  body.locked #unlock { display: grid; }
+  #conn { position: fixed; top: 1.2vh; right: 1.2vw; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); }
+  #conn.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="core">
+    <div class="reactor">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="96" fill="none" stroke="rgba(79,216,255,.18)" stroke-width="1"/>
+        <g class="ring-slow">
+          <circle cx="100" cy="100" r="88" fill="none" stroke="#4fd8ff" stroke-width="2" stroke-dasharray="60 18 8 18" opacity=".75"/>
+        </g>
+        <g class="ring-fast">
+          <circle cx="100" cy="100" r="76" fill="none" stroke="#4fd8ff" stroke-width="6" stroke-dasharray="4 10" opacity=".55"/>
+          <circle cx="100" cy="100" r="66" fill="none" stroke="#9eeaff" stroke-width="1.5" stroke-dasharray="110 40" opacity=".8"/>
+        </g>
+      </svg>
+      <div class="core-glow"></div>
+      <div class="core-label">JUBIS</div>
+    </div>
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+    <div id="status">SYSTEM ONLINE</div>
+  </section>
+
+  <section id="right">
+    <div id="dash">
+      <div class="panel weather" id="weather"><h3>WEATHER</h3><div class="empty">불러오는 중…</div></div>
+      <div class="panel events" id="events"><h3>오늘 가족 일정</h3><div class="empty">불러오는 중…</div></div>
+      <div class="panel" id="headlines"><h3>NEWS</h3><div class="empty">불러오는 중…</div></div>
+    </div>
+    <div id="talk" class="panel">
+      <div class="you"></div>
+      <div class="reply"></div>
+      <div id="card"></div>
+    </div>
+  </section>
+
+  <nav id="actions">
+    <button data-q="오늘 아침 브리핑 해줘">브리핑</button>
+    <button data-q="오늘 날씨 어때?">날씨</button>
+    <button data-q="주요 뉴스 알려줘">뉴스</button>
+    <button data-q="이번 주 가족 일정 알려줘">일정</button>
+    <button data-q="상식 퀴즈 내줘">퀴즈</button>
+    <button data-q="끝말잇기 하자! 네가 먼저 시작해">끝말잇기</button>
+  </nav>
+  <div id="ticker"><span>뉴스를 불러오는 중…</span></div>
+</div>
+<div id="unlock">화면을 한 번 터치하면 쥬비스의 목소리가 켜져요</div>
+<div id="conn" title="서버 연결"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const KEY = params.get("key") || "";
+  const q = (p) => p + (KEY ? (p.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(KEY) : "");
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const WD = "일월화수목금토";
+  const TALK_HOLD_MS = 45000;
+  let talkTimer = null;
+
+  // ── 시계 ──────────────────────────────
+  function tickClock() {
+    const d = new Date();
+    $("#clock").textContent = d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+    $("#date").textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`;
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  // ── 렌더링 ────────────────────────────
+  const gradeClass = (g) => "g-" + String(g || "").split(" ")[0];
+  function weatherHTML(w, withForecast) {
+    if (!w || w.error) return `<h3>WEATHER</h3><div class="empty">날씨 정보를 가져오지 못했어요</div>`;
+    const f = w.forecast[0];
+    let html = `<h3>WEATHER · ${esc(w.city)}</h3>
+      <div class="big"><span class="icon">${w.now.icon}</span><span class="temp">${w.now.temp}°</span></div>
+      <div class="meta">${esc(w.now.summary)} · 체감 ${w.now.feels_like}°<br>
+        최고 ${f.max}° / 최저 ${f.min}° · 비 ${f.rain_chance ?? 0}%<br>
+        미세먼지 <span class="pill ${gradeClass(w.air.grade)}">${esc(w.air.grade)}</span></div>`;
+    if (withForecast && w.forecast.length > 1) {
+      html += `<div class="fc">` + w.forecast.slice(0, 5).map(d => {
+        const dt = new Date(d.date + "T00:00:00");
+        return `<div>${WD[dt.getDay()]}<span>${d.icon}</span>${d.max}° / ${d.min}°</div>`;
+      }).join("") + `</div>`;
+    }
+    return html;
+  }
+  function eventsHTML(e, title) {
+    let h = `<h3>${esc(title || "오늘 가족 일정")}</h3>`;
+    if (!e || e.error) return h + `<div class="empty">일정을 불러오지 못했어요</div>`;
+    if (!e.events.length) return h + `<div class="empty">등록된 일정이 없어요. 여유로운 하루예요!</div>`;
+    const multi = e.days > 1;
+    return h + `<ul>` + e.events.slice(0, 8).map(ev => {
+      const dt = new Date(ev.date + "T00:00:00");
+      const day = multi ? `${dt.getMonth() + 1}/${dt.getDate()}(${WD[dt.getDay()]}) ` : "";
+      return `<li class="${ev.done ? "done" : ""}"><span class="t">${day}${esc(ev.time)}</span>
+        <span>${esc(ev.title)}${ev.who ? ` · ${esc(ev.who)}` : ""}${ev.location ? ` <small style="color:var(--muted)">@${esc(ev.location)}</small>` : ""}</span></li>`;
+    }).join("") + `</ul>`;
+  }
+  function newsHTML(n) {
+    return `<h3>NEWS · ${esc(n.topic)}</h3><ul class="news-list">` +
+      n.headlines.slice(0, 6).map(h => `<li>${esc(h.title)}<small>${esc(h.source)}</small></li>`).join("") + `</ul>`;
+  }
+  function quizHTML(qz) {
+    return `<h3>QUIZ${qz.category ? " · " + esc(qz.category) : ""}</h3><div class="quiz-q">${esc(qz.question)}</div>
+      <div class="quiz-c">` + qz.choices.map((c, i) => `<button data-answer="${i + 1}"><b>${i + 1}</b>${esc(c)}</button>`).join("") + `</div>`;
+  }
+  function renderCards(cards) {
+    // 같은 턴에 카드가 여러 개면(브리핑) 차례로 이어 붙인다
+    const html = (cards || []).map(c => {
+      if (c.type === "weather") return `<div class="panel weather" style="margin-bottom:1.4vh">${weatherHTML(c.data, true)}</div>`;
+      if (c.type === "events") return `<div class="panel events" style="margin-bottom:1.4vh">${eventsHTML(c.data, c.data.days > 1 ? `${c.data.days}일간 가족 일정` : "가족 일정")}</div>`;
+      if (c.type === "news") return `<div class="panel" style="margin-bottom:1.4vh">${newsHTML(c.data)}</div>`;
+      if (c.type === "quiz") return `<div class="panel" style="margin-bottom:1.4vh">${quizHTML(c.data)}</div>`;
+      return "";
+    }).join("");
+    $("#card").innerHTML = html;
+  }
+
+  // ── 대시보드 ──────────────────────────
+  async function loadDashboard() {
+    try {
+      const r = await fetch(q("/api/dashboard"));
+      const d = await r.json();
+      $("#weather").innerHTML = weatherHTML(d.weather, false);
+      $("#events").innerHTML = eventsHTML(d.events);
+      if (d.news && d.news.headlines && d.news.headlines.length) {
+        $("#headlines").innerHTML = newsHTML({ ...d.news, headlines: d.news.headlines.slice(0, 3) });
+        $("#ticker").innerHTML = "<span>" + d.news.headlines.map(h => `<b>NEWS</b>${esc(h.title)}`).join("") + "</span>";
+      }
+      if (!d.ai) setStatus("AI OFFLINE · 기본 모드");
+    } catch (e) { setStatus("서버 연결을 기다리는 중…"); }
+  }
+  loadDashboard();
+  setInterval(loadDashboard, 10 * 60 * 1000);
+
+  // ── 상태 표시 ─────────────────────────
+  function setStatus(t) { $("#status").textContent = t; }
+  function showTalk(you, speaker, reply) {
+    document.body.classList.add("talking");
+    $("#talk .you").innerHTML = you ? `<b>${esc(speaker || "가족")}</b>${esc(you)}` : "";
+    $("#talk .reply").textContent = reply || "";
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(endTalk, TALK_HOLD_MS);
+  }
+  function endTalk() {
+    document.body.classList.remove("talking", "thinking", "speaking");
+    $("#card").innerHTML = "";
+    setStatus("SYSTEM ONLINE");
+    loadDashboard();
+  }
+
+  // ── 소리 ──────────────────────────────
+  const audio = new Audio();
+  audio.addEventListener("playing", () => document.body.classList.add("speaking"));
+  ["ended", "pause", "error"].forEach(ev => audio.addEventListener(ev, () => {
+    document.body.classList.remove("speaking");
+    clearTimeout(talkTimer);
+    talkTimer = setTimeout(endTalk, TALK_HOLD_MS);
+  }));
+  async function speak(text) {
+    if (!text) return;
+    audio.src = q("/api/tts?text=" + encodeURIComponent(text.slice(0, 1500)));
+    try { await audio.play(); }
+    catch (e) {
+      // 자동재생 차단일 때만 "한 번 터치" 안내. 음성 변환 실패 등은 글자만 보여준다.
+      if (e && e.name === "NotAllowedError") document.body.classList.add("locked");
+      else document.body.classList.remove("speaking");
+    }
+  }
+  $("#unlock").addEventListener("click", () => {
+    document.body.classList.remove("locked");
+    audio.play().catch(() => {});
+  });
+
+  // ── 질문 보내기(화면 터치) ─────────────
+  async function ask(text) {
+    document.body.classList.add("thinking");
+    setStatus("ANALYZING…");
+    try {
+      await fetch(q("/api/ask"), { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, speaker: "거실", source: "hub" }) });
+    } catch (e) {
+      document.body.classList.remove("thinking");
+      setStatus("서버에 연결할 수 없어요");
+    }
+  }
+  $("#actions").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-q]");
+    if (b) ask(b.dataset.q);
+  });
+  $("#card").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-answer]");
+    if (!b) return;
+    b.classList.add("picked");
+    b.parentElement.querySelectorAll("button").forEach(x => x.disabled = true);
+    ask(`${b.dataset.answer}번`);
+  });
+
+  // ── 실시간 연결 ───────────────────────
+  let ws, retry = 1000;
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(q(`${proto}://${location.host}/ws`));
+    ws.onopen = () => { $("#conn").classList.add("on"); retry = 1000; };
+    ws.onclose = () => { $("#conn").classList.remove("on"); setTimeout(connect, retry); retry = Math.min(retry * 2, 30000); };
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.type === "thinking") {
+        document.body.classList.add("thinking");
+        setStatus("ANALYZING…");
+        showTalk(msg.user, msg.speaker, "");
+      } else if (msg.type === "turn") {
+        document.body.classList.remove("thinking");
+        setStatus("RESPONDING");
+        showTalk(msg.user, msg.speaker, msg.reply);
+        renderCards(msg.cards);
+        speak(msg.reply);
+      } else if (msg.type === "reset") {
+        endTalk();
+      }
+    };
+  }
+  connect();
+  setInterval(() => { if (ws && ws.readyState === 1) ws.send("ping"); }, 25000);
+})();
+</script>
+</body>
+</html>
